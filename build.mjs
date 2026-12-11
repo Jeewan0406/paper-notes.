@@ -35,6 +35,18 @@ const libs = [
   pdfJs,
 ];
 const app = read(join(root, "src/app.js"));
+
+// Icons from Lucide (ISC licence), kept as [tag, attributes] lists; the app draws them as inline SVG.
+const ICON_NAMES = ["book-open", "compass", "library", "flask-conical", "chart-column", "messages-square", "triangle-alert", "flag", "folder-open", "pin", "notebook-pen", "image", "table", "globe", "message-circle", "target", "circle-help", "search", "chevron-down", "lightbulb", "bot", "cpu", "external-link", "file-text", "hash", "book-a", "quote", "scale", "list-checks", "clipboard-list", "chart-bar"];
+const icons = {};
+for (const n of ICON_NAMES) {
+  const svgText = read(nm(`lucide-static/icons/${n}.svg`));
+  const nodes = [...svgText.matchAll(/<(path|circle|line|rect|polyline|polygon|ellipse)\s+([^>]*?)\s*\/>/g)].map(([, tag, attrText]) =>
+    [tag, Object.fromEntries([...attrText.matchAll(/([a-z][a-z0-9-]*)="([^"]*)"/gi)].filter(([, k]) => /^(d|cx|cy|r|rx|ry|x|y|x1|y1|x2|y2|width|height|points)$/.test(k)).map(([, k, v]) => [k, v]))]);
+  if (!nodes.length) throw new Error("missing icon " + n);
+  icons[n] = nodes;
+}
+const iconScript = "window.__PN_ICONS=" + JSON.stringify(icons) + ";";
 const css = read(join(root, "src/styles.css"));
 
 const font = (pkg, file) =>
@@ -65,7 +77,7 @@ const CONNECT = [
   "http://127.0.0.1:8080", "http://localhost:8080",
 ];
 
-const scripts = [...libs, app];
+const scripts = [...libs, iconScript, app];
 const sha = (s) => "'sha256-" + createHash("sha256").update(s, "utf8").digest("base64") + "'";
 const csp = [
   "default-src 'none'",

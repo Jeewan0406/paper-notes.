@@ -22,8 +22,33 @@ function sentencesWithPages(text) {
 }
 const firstWords = (s, n) => s.split(/\s+/).slice(0, n).join(" ");
 
+function chatExcerpts(user) {
+  const m = user.match(/<documents>\n([\s\S]*?)\n<\/documents>/);
+  const out = [];
+  if (!m) return out;
+  let src = 1, page = 1;
+  for (const part of m[1].split(/(\[\[source \d+, p\.\d+\]\])/)) {
+    const pm = part.match(/^\[\[source (\d+), p\.(\d+)\]\]$/);
+    if (pm) { src = +pm[1]; page = +pm[2]; continue; }
+    for (const x of part.replace(/\n/g, " ").split(/(?<=[.!?])\s+/)) if (x.split(" ").length >= 8) out.push({ s: x.trim(), src, page });
+  }
+  return out;
+}
+const boldOf = (t) => [t.split(/\s+/).slice(0, 3).join(" ")];
+
 function answer(system, user) {
   if (/Reply with this JSON only/.test(user)) return { ok: true };
+  if (/New question:/.test(user)) {
+    const q = (user.match(/New question: "([^"]*)"/) || [])[1] || "";
+    if (/weather|football/i.test(q)) return { answer: [], not_in_documents: "The files do not talk about this.", follow_ups: ["What was the main finding?"] };
+    const ex = chatExcerpts(user).slice(0, 2);
+    return {
+      answer: ex.map((x, i) => ({ point: x.s.length > 170 ? x.s.slice(0, 167) + "…" : x.s, bold: boldOf(x.s), key: i === 0, source: x.src, quote: firstWords(x.s, 12), page: x.page }))
+        .concat([{ point: "The study also proved that breakfast causes better marks.", bold: ["breakfast"], key: false, source: 1, quote: "breakfast causes better marks in every school we visited", page: 1 }]),
+      not_in_documents: /cost|price/i.test(q) ? "The files do not give the cost." : "",
+      follow_ups: ["How big was the sample?", "What are the limits of this study?"],
+    };
+  }
   if (/bibliographic details/.test(user)) {
     return { title: "Daily Reading Time and Exam Scores in Secondary School Students: A Test Study", authors: ["Asha Gurung", "Bikash Thapa", "Clara Meyer"], venue: "Journal of Test Education Research", year: "2025", doc_type: "journal article" };
   }
@@ -31,9 +56,9 @@ function answer(system, user) {
     const qs = [...user.matchAll(/quote: "([^"]+)", p\.(\d+)/g)];
     const q = (i) => (qs[i] ? { quote: qs[i][1], page: +qs[i][2] } : { quote: "", page: 1 });
     return {
-      question: { text: "Is daily reading time linked to exam scores?", ...q(0) },
+      question: { text: "Is daily reading time linked to exam scores?", bold: ["daily reading time"], ...q(0) },
       method: { text: "A cross-sectional survey of 240 students with 12-week reading diaries.", ...q(4) },
-      finding: { text: "Students reading 30+ minutes a day scored 8.5 points higher.", ...q(1) },
+      finding: { text: "Students reading 30+ minutes a day scored 8.5 points higher.", bold: ["8.5 points higher"], ...q(1) },
       limitation: { text: "Cross-sectional design: shows a link, not a cause.", ...q(2) },
       flow: ["240 students recruited", "12-week reading diaries", "Exam scores collected", "Groups compared with ANOVA"],
     };
@@ -44,27 +69,30 @@ function answer(system, user) {
     return {
       what_it_shows: fig[2] === "Table" ? "The table lists the number of students, mean exam score and SD for each reading group." : "Bar chart of the mean exam score in each reading-time group: 61.2, 65.4 and 69.7.",
       how_to_read: fig[2] === "Table" ? "Each row is one reading group. n is the number of students." : "Taller bars mean higher mean scores.",
-      key_findings: ss.slice(0, 2).map((x) => ({ point: x.s.slice(0, 140), quote: firstWords(x.s, 10), page: x.page })),
+      key_findings: ss.slice(0, 2).map((x, i) => ({ point: x.s.slice(0, 140), bold: boldOf(x.s), key: i === 0, quote: firstWords(x.s, 10), page: x.page })),
       main_message: "More daily reading goes with higher exam scores.",
       injection_warnings: [],
     };
   }
   const title = (user.match(/Section: "([^"]+)"/) || [])[1] || "";
   const ss = sentencesWithPages(docText(user));
-  const pts = ss.slice(0, 5).map((x) => ({ point: x.s.length > 160 ? x.s.slice(0, 157) + "…" : x.s, quote: firstWords(x.s, 12), page: x.page }));
-  pts.push({ point: "The authors also found that music lessons doubled reading speed.", quote: "music lessons doubled the reading speed of all students", page: 1 });
+  const pts = ss.slice(0, 5).map((x, i) => ({ point: x.s.length > 160 ? x.s.slice(0, 157) + "…" : x.s, bold: boldOf(x.s).concat(["not in the text"]), key: i === 1, quote: firstWords(x.s, 12), page: x.page }));
+  pts.push({ point: "The authors also found that **music lessons** doubled reading speed.", bold: ["music lessons"], key: false, quote: "music lessons doubled the reading speed of all students", page: 1 });
   const numS = ss.find((x) => /\d/.test(x.s));
   const numbers = numS ? [{ value: numS.s.match(/\d[\d.]*/)[0], meaning: "a number stated in this part", quote: firstWords(numS.s, 12), page: numS.page }] : [];
-  const diagram = /method/i.test(title)
-    ? { type: "flow", title: "How the study was done", nodes: [{ id: "a", label: "240 students, 4 schools" }, { id: "b", label: "12-week reading diary" }, { id: "c", label: "End-of-term exam scores" }, { id: "d", label: "Compare 3 groups (ANOVA)" }], edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "d" }] }
-    : /discussion/i.test(title)
-      ? { type: "compare", title: "What the study can and cannot show", columns: ["Can show", "Cannot show"], rows: [{ aspect: "Design", a: "A link between reading and scores", b: "That reading causes higher scores" }] }
-      : { type: "none" };
+  const DIAGRAMS = [
+    [/method/i, { type: "flow", title: "How the study was done", nodes: [{ id: "a", label: "240 students, 4 schools" }, { id: "b", label: "12-week reading diary kept by every student" }, { id: "c", label: "End-of-term exam scores" }, { id: "d", label: "Compare 3 groups (ANOVA)" }, { id: "e", label: "Adjust for parents’ education" }, { id: "f", label: "Report mean differences" }], edges: [{ from: "a", to: "b", label: "recruited into" }, { from: "b", to: "c", label: "then" }, { from: "c", to: "d", label: "analysed with" }, { from: "d", to: "e", label: "then" }, { from: "e", to: "f", label: "gives" }] }],
+    [/discussion/i, { type: "compare", title: "What the study can and cannot show", columns: ["Can show", "Cannot show"], rows: [{ aspect: "Design", a: "A link between reading and scores", b: "That reading causes higher scores" }] }],
+    [/intro|abstract/i, { type: "hierarchy", title: "What the report contains", nodes: [{ id: "r", label: "Global Reading Outlook" }, { id: "t", label: "Trends" }, { id: "o", label: "Outlook" }, { id: "x", label: "Annexes" }], edges: [{ from: "r", to: "t", label: "contains" }, { from: "r", to: "o", label: "contains" }, { from: "r", to: "x", label: "contains" }] }],
+    [/result/i, { type: "cycle", title: "The reading habit loop", nodes: [{ id: "a", label: "More reading" }, { id: "b", label: "Better vocabulary" }, { id: "c", label: "Higher exam scores" }, { id: "d", label: "More confidence" }, { id: "e", label: "Enjoy reading more" }], edges: [{ from: "a", to: "b", label: "builds" }, { from: "b", to: "c", label: "is linked to" }, { from: "c", to: "d", label: "raises" }, { from: "d", to: "e", label: "leads to" }, { from: "e", to: "a", label: "encourages" }] }],
+    [/conclusion/i, { type: "hierarchy", title: "Who should act", nodes: [{ id: "a", label: "Daily reading time" }, { id: "b", label: "Schools" }, { id: "c", label: "Parents and carers at home" }, { id: "d", label: "Libraries" }, { id: "e", label: "Reading clubs" }, { id: "f", label: "Short daily reading slots" }], edges: [{ from: "a", to: "b", label: "supported by" }, { from: "a", to: "c", label: "encouraged by" }, { from: "a", to: "d", label: "made easier by" }, { from: "b", to: "e", label: "can run" }, { from: "b", to: "f", label: "can add" }] }],
+  ];
+  const diagram = (DIAGRAMS.find(([rx]) => rx.test(title)) || [0, { type: "none" }])[1];
   return {
     one_line: pts[0] ? pts[0].point : "",
     key_points: pts, numbers,
-    terms: [{ term: "cross-sectional", meaning: "data collected at one point in time" }],
-    diagram, remember: "Reading time and scores rise together.", injection_warnings: [],
+    terms: [{ term: "cross-sectional", meaning: "data collected at one point in time", explained_in_document: false }, { term: "ANOVA", meaning: "a test that compares group averages", explained_in_document: true }],
+    diagram, remember: "Reading time and scores rise together.", open_questions: ["Why did the authors choose 30 minutes as the cut-off?"], injection_warnings: [],
   };
 }
 
@@ -86,4 +114,4 @@ http.createServer((req, res) => {
     res.setHeader("Content-Type", "application/json");
     res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(out) } }] }));
   });
-}).listen(11434, "127.0.0.1", () => console.log("mock AI on 11434"));
+}).listen(+(process.env.MOCK_PORT || 11434), "127.0.0.1", () => console.log("mock AI on " + (process.env.MOCK_PORT || 11434)));

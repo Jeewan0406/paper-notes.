@@ -5,11 +5,18 @@ What it does
 ------------
 You give it papers, reports, case studies or books (PDF, Word .docx, EPUB or
 text). It reads them section by section and draws study notes that look
-handwritten: numbered boxes, star bullets, highlighted numbers, "words to
-know", hand-drawn diagrams, and every table and figure explained.
+handwritten:
+- every topic is numbered (1, 2, 3 ...) and has its own colour and icon
+- every point is a full, plain-English sentence, numbered 1.1, 1.2 ...
+- important words are in bold, and the most important sentence of each
+  topic is in bold italics
+- numbers are highlighted, hard words are explained, figures and tables are
+  explained, and diagrams are drawn so that no text overlaps
+- a chat panel ("Ask about your papers") answers follow-up questions
 
 Every point ends with a citation such as [1, p. 4] (source 1, page 4).
-Each source has its own colour. An IEEE reference list is at the end.
+Click it to see the exact words in your file. Each source has its own
+colour. An IEEE reference list is at the end.
 
 Nothing to install
 ------------------
@@ -30,25 +37,51 @@ The app needs an AI model to read the text. If your computer has under 8 GB
 of memory, use an ONLINE provider. Models that run on a small computer are
 slow and much less accurate on long papers.
 
-  Google Gemini (default)
-    1. Sign in at Google AI Studio and create an API key.
-    2. In the app: Provider = Google Gemini, paste the key, press
-       "Load models", pick a model (a "flash" model is usually the free,
-       fast choice), press "Test connection".
-    Free plans limit requests per minute and per day. Keep
-    "Requests per minute" at 5 or lower. If you reach the limit, the app
-    waits and tries again.
-    Before you upload private or unpublished papers, read Google's terms
-    for the free tier: they say how text sent to the free tier may be used.
+  Automatic (default, recommended)
+    1. Get one or more free keys: Google AI Studio (Gemini), Groq,
+       OpenRouter or Mistral. Gemini gives the best notes and can read
+       figures, so get that one first.
+    2. Paste each key in its box in step 1, then press "Find my AIs".
+       The app lists every AI that is ready, best first. It also finds an
+       AI program running on this computer, and the AI built into Edge or
+       Chrome if your PC has one.
+    3. When the first AI reaches its free limit, the app moves to the next
+       one in the list and goes on. Every AI is held to the same quote check.
+    There is no AI that is free, needs no key at all, and is as accurate as
+    these. An AI that runs inside your browser or on your PC needs no key,
+    but on a PC with under 8 GB of memory it is slow and weaker. The app
+    uses it only after the online ones.
+    Before you upload private or unpublished papers, read each provider's
+    free-plan terms: they say how text sent to the free plan may be used.
 
-  OpenRouter, Groq, Mistral: also have free plans. Pick the provider,
-    paste that provider's key, load models.
+  One provider only (Google Gemini, OpenRouter, Groq, Mistral): pick it,
+    paste its key, press "Load models", pick a model ("flash" for Gemini),
+    press "Test connection". Keep "Requests per minute" at 5 or lower.
+
+  AI built into this browser: needs no key, and nothing leaves your PC.
+    Only some new versions of Edge and Chrome on strong PCs have it. Press
+    "Find my AIs" once to let the browser download it.
 
   On this computer (Ollama, LM Studio, llamafile/llama.cpp): pick the
     provider, start that program first, load models. Set
     "Text per request" to 6000 in More settings. If the program refuses the
     connection, allow this app in that program's settings (for Ollama the
     setting is called OLLAMA_ORIGINS); see that program's own manual.
+
+The internet, and follow-up questions
+-------------------------------------
+- "Use the internet to explain words and questions the paper leaves open"
+  (step 1): after the notes, the app asks Google Search, through your free
+  Gemini key, about words the paper uses without explaining. The answers go
+  in a blue box called "Extra help from the internet", with numbered links
+  [W1], [W2]. They are never mixed into the notes from your file. Only those
+  short words and questions are sent, not your file.
+- "Ask about your papers" (pink button, bottom right): type any question.
+  The app finds the matching passages in your files on your own computer,
+  sends only those passages to the AI, and checks every quote in the answer
+  against your file, like the notes. Tick "Also search the internet" to add
+  a Google Search answer (needs a Gemini key). It is shown in its own box,
+  marked "from the internet", with its links.
 
 Only these servers can be reached by the app (fixed by its security policy):
   generativelanguage.googleapis.com, openrouter.ai, api.groq.com,
@@ -77,14 +110,18 @@ Protected:
   small to see or placed outside the page is removed before it reaches the
   AI and is listed in the red "Check before you trust" box. Lines that look
   like instructions to an AI are also listed there. The AI is told to treat
-  the paper as data, it has no tools, and it cannot open websites.
+  the paper as data, and it has no tools. Internet search is done by Google,
+  not by the app, and its answers are shown as text in a separate box.
 - Harmful content in AI answers. AI answers are read as plain data and shown
   as text only. A strict security policy lets only the app's own, fingerprinted
   code run, so a script hidden in a file or in an AI answer cannot run.
 - Data leaks. The page can only contact the AI servers listed above. It
   cannot load anything from other websites.
-- Your API key. It is kept only while the window is open, unless you choose
-  "Save my API key", which locks it with your password (AES-256 encryption).
+- Your API keys. They are kept only while the window is open, unless you
+  choose "Save my API keys", which locks them with your password (AES-256
+  encryption). Each key is sent only to its own service.
+- Bad links. Internet links are only shown if they start with http or https,
+  and they open in a new window that cannot reach the app.
 - Malicious PDFs. PDF files are opened with an up-to-date PDF.js version
   inside the browser's security sandbox. PDF scripts and forms are not run.
 Not protected (no software can promise this):
@@ -94,6 +131,8 @@ Not protected (no software can promise this):
 - White text on a white background inside a PDF is not detected yet.
 - An AI can still misunderstand a correct quote. Read the original for
   anything important (exams, theses, decisions).
+- Internet answers can be wrong or out of date, and web pages can contain
+  hidden instructions to the AI. Check the linked sources yourself.
 
 Files
 -----
@@ -113,6 +152,7 @@ For developers (rebuilding the app)
 -----------------------------------
   npm install
   node build.mjs          -> writes dist/PaperNotes.html
-Tests (need Playwright): start test/mock-ai.js, then run test/e2e.js and
-test/e2e-extra.js. The mock AI adds one made-up point per section on
-purpose, to prove the quote check flags it.
+Tests (need Playwright): start test/mock-ai.js, then run test/e2e.js,
+test/e2e-extra.js, test/e2e-v2.js and test/e2e-builtin.js. The mock AI adds
+one made-up point per section on purpose, to prove the quote check flags it.
+e2e-v2.js also checks that no text in any diagram overlaps another.
