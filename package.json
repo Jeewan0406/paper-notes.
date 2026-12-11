@@ -1,0 +1,22 @@
+{
+  "name": "paper-notes",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/caveat": "5.3.1",
+    "@fontsource/kalam": "5.3.1",
+    "@fontsource/patrick-hand": "5.3.1",
+    "esbuild": "0.28.2",
+    "jszip": "3.10.2",
+    "mammoth": "1.13.1",
+    "pdfjs-dist": "6.5.438",
+    "roughjs": "4.6.6"
+  }
+}

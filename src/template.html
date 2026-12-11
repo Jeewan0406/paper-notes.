@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="%%CSP%%">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper Notes – handwritten study notes from research papers</title>
+<style id="fonts">%%FONTS%%</style>
+<style id="appcss">%%CSS%%</style>
+</head>
+<body>
+<header class="topbar no-print">
+  <div class="brand">✎ Paper Notes</div>
+  <div class="topbar-actions">
+    <button id="btnPrint" type="button" disabled>Print / Save as PDF</button>
+    <button id="btnSaveHtml" type="button" disabled>Save notes (HTML)</button>
+    <button id="btnClear" type="button">Start again</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="panel no-print" id="panel">
+    <section class="card">
+      <h2>1. Choose the AI that reads your papers</h2>
+      <p class="hint" id="ramHint"></p>
+      <label>Provider
+        <select id="provider"></select>
+      </label>
+      <p class="hint" id="providerHint"></p>
+      <label>Server address (base URL)
+        <input id="baseUrl" type="text" spellcheck="false" autocomplete="off">
+      </label>
+      <label>API key <span class="hint">(kept only while this window is open, unless you choose to save it)</span>
+        <input id="apiKey" type="password" spellcheck="false" autocomplete="off" placeholder="paste your key here">
+      </label>
+      <div class="row">
+        <label class="grow">Model
+          <input id="model" type="text" list="modelList" spellcheck="false" autocomplete="off" placeholder="click “Load models”">
+          <datalist id="modelList"></datalist>
+        </label>
+        <button id="btnModels" type="button">Load models</button>
+      </div>
+      <details>
+        <summary>More settings</summary>
+        <label class="check"><input id="vision" type="checkbox" checked> The model can read images (send figures, tables and scanned pages as pictures)</label>
+        <label>Requests per minute (free plans are low; 5 is safe)
+          <input id="rpm" type="number" min="1" max="120" value="5">
+        </label>
+        <label>Text per request (characters; use 6000 for small local models)
+          <input id="chunk" type="number" min="2000" max="200000" step="1000" value="24000">
+        </label>
+        <label>Note language
+          <select id="language">
+            <option value="en">English</option>
+            <option value="en-hi">Hindi explanation + English terms</option>
+            <option value="en-ne">Nepali explanation + English terms</option>
+          </select>
+        </label>
+        <label>Paper style
+          <select id="paperStyle">
+            <option value="notebook">Spiral notebook</option>
+            <option value="parchment">Old paper</option>
+            <option value="grid">Grid paper</option>
+          </select>
+        </label>
+        <label class="check"><input id="rememberKey" type="checkbox"> Save my API key on this computer, locked with a password</label>
+        <div id="rememberBox" class="hidden">
+          <label>Password to lock the key
+            <input id="keyPass" type="password" autocomplete="new-password">
+          </label>
+          <button id="btnSaveKey" type="button">Lock and save key</button>
+        </div>
+        <div id="unlockBox" class="hidden">
+          <label>A saved key exists. Password to unlock it
+            <input id="unlockPass" type="password" autocomplete="current-password">
+          </label>
+          <div class="row"><button id="btnUnlock" type="button">Unlock</button><button id="btnForgetKey" type="button">Delete saved key</button></div>
+        </div>
+      </details>
+      <div class="row"><button id="btnTest" type="button">Test connection</button><span id="testResult" class="hint"></span></div>
+    </section>
+
+    <section class="card">
+      <h2>2. Add your papers, reports or books</h2>
+      <p class="hint">PDF, Word (.docx), EPUB or text files. Each file gets a number, like [1], used in every citation.</p>
+      <input id="files" type="file" multiple accept=".pdf,.docx,.epub,.txt,.md,application/pdf">
+      <ol id="fileList" class="file-list"></ol>
+    </section>
+
+    <section class="card">
+      <h2>3. Make the notes</h2>
+      <button id="btnRun" class="primary" type="button" disabled>Make handwritten notes</button>
+      <button id="btnStop" type="button" class="hidden">Stop</button>
+      <div class="progress"><div id="progressBar"></div></div>
+      <ol id="log" class="log"></ol>
+    </section>
+
+    <section class="card small">
+      <h2>How you can trust these notes</h2>
+      <p>Every point carries a short quote copied from your file. The app searches your file for that quote and marks each point:</p>
+      <p><span class="badge ok">✓ found</span> the quote is on the cited page.
+      <br><span class="badge warn">≈ close</span> most words match; check it.
+      <br><span class="badge bad">⚠ not found</span> the AI may have made it up; read the page yourself.</p>
+      <p>Numbers in a point must also appear on the cited page, or the point is flagged.</p>
+    </section>
+  </aside>
+
+  <main id="notes" class="notes">
+    <div class="empty-state no-print">
+      <p class="hand big">Your handwritten notes will appear here.</p>
+      <p class="hand">Add a file on the left, then press “Make handwritten notes”.</p>
+    </div>
+  </main>
+</div>
+
+<script id="pdf-worker-src" type="text/plain">%%WORKER%%</script>
+%%SCRIPTS%%
+</body>
+</html>
