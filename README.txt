@@ -64,9 +64,31 @@ slow and much less accurate on long papers.
 
   On this computer (Ollama, LM Studio, llamafile/llama.cpp): pick the
     provider, start that program first, load models. Set
-    "Text per request" to 6000 in More settings. If the program refuses the
-    connection, allow this app in that program's settings (for Ollama the
-    setting is called OLLAMA_ORIGINS); see that program's own manual.
+    "Text per request" to 6000 in More settings. See "Using Ollama" below.
+    For LM Studio or llama.cpp, set the model's context length to 8192 or
+    more in that program, and allow cross-origin requests (CORS) in its
+    server settings.
+
+Using Ollama
+------------
+- With under 8 GB of memory, an online key is the better choice: small
+  models on a small PC are slow and write weaker notes.
+- A new Ollama install refuses pages opened from a file, like this app.
+  The app tells you when that happens ("Ollama is running on this PC, but
+  it does not let this app connect"). To let the app in:
+    1. Quit Ollama: click its icon in the taskbar, then Quit.
+    2. Open Settings (Windows 11) or Control Panel (Windows 10) and search
+       for "environment variables".
+    3. Click "Edit environment variables for your account".
+    4. Add a new variable. Name: OLLAMA_ORIGINS   Value: null*
+       Type the star. Without it ("null" alone), Ollama will not start.
+    5. Click OK, then start Ollama again from the Start menu.
+  Be aware: this also lets other pages without a web address (a file
+  opened in a browser, or a sandboxed frame inside a website) use your
+  Ollama while it runs. Quit Ollama when you are not using it.
+- The app asks Ollama for room for 8192 tokens in each request. Ollama's
+  own default is 4096, which can silently cut off the start of a long
+  request. A bigger room needs a little more memory.
 
 The internet, and follow-up questions
 -------------------------------------
@@ -145,14 +167,32 @@ Saving your notes
 -----------------
   "Print / Save as PDF": choose "Save as PDF" as the printer.
   "Save notes (HTML)": one file you can open later in any browser.
-Results are also remembered on this computer, so running the same file
-again with the same settings does not use your free requests again.
+Every finished answer is also saved on this computer (in the
+PaperNotes-data folder). If a run stops (you press Stop, the internet drops,
+or a free daily limit runs out), press "Make handwritten notes" again
+later: the parts that were done are reused and do not use your free
+requests again.
+
+When something goes wrong
+-------------------------
+- An AI that does not answer is given up after 3 minutes (10 minutes for an
+  AI on this computer, which can be slow). The app then moves to the next AI.
+- A per-minute limit: the app waits as long as the server asks, then asks
+  the same AI again, so it does not drop to a weaker AI for a short pause.
+- A daily limit: the app moves to the next AI in the list. If there is none,
+  it stops and tells you; run it again tomorrow to go on.
+- A model that was removed or has no free use on your key: the app tries
+  the next good model from the same provider.
+- An answer cut off because the text was too long: the app splits that part
+  into smaller pieces and asks again.
 
 For developers (rebuilding the app)
 -----------------------------------
   npm install
   node build.mjs          -> writes dist/PaperNotes.html
 Tests (need Playwright): start test/mock-ai.js, then run test/e2e.js,
-test/e2e-extra.js, test/e2e-v2.js and test/e2e-builtin.js. The mock AI adds
+test/e2e-extra.js, test/e2e-v2.js and test/e2e-builtin.js. Stop the mock and
+run test/e2e-reliability.js (it starts its own mock) for time limits, free
+limits, model changes, saved answers and Stop. The mock AI adds
 one made-up point per section on purpose, to prove the quote check flags it.
 e2e-v2.js also checks that no text in any diagram overlaps another.

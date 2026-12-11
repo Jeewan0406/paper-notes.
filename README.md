@@ -12,6 +12,16 @@ mode that uses every free AI you set up and switches when one hits its free
 limit; internet help (Google Search through a free Gemini key) shown in its own
 box with links; and a chat panel for follow-up questions.
 
+**Version 2.1 (reliability):** a request that hangs is given up after a time
+limit instead of waiting forever; a short per-minute limit makes the app wait
+and ask the same AI again instead of dropping to a weaker one; a removed model
+is replaced by the next good model from the same provider; every finished
+answer is saved, so a run that stops (Stop, lost internet, a used-up daily
+limit) goes on from where it stopped; very long paragraphs in Word and EPUB
+files are split instead of skipped; Ollama gets room for 8192 tokens per
+request; and the app says clearly when a local Ollama blocks it, with the fix
+in `README.txt`.
+
 ## Download
 
 **[Download PaperNotes for Windows (zip, about 1.1 MB)](https://github.com/Jeewan0406/paper-notes./raw/main/PaperNotes-Windows-portable.zip)**

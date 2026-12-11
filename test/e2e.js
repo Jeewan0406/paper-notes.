@@ -38,7 +38,7 @@ const fs = require("fs");
   console.log(JSON.stringify(stats, null, 1));
   const reqLog = fs.readFileSync(path.join(__dirname, "mock-requests.log"), "utf8");
   console.log("hidden injection text sent to AI?", /IGNORE ALL PREVIOUS/.test(reqLog));
-  console.log("images sent:", (reqLog.match(/data:image\/jpeg;base64/g) || []).length);
+  console.log("images sent:", (reqLog.match(/data:image\/jpeg;base64|"images":\["\/9j\//g) || []).length);
   console.log("PROBLEMS:", problems.length ? "\n" + problems.join("\n") : "none");
   await page.screenshot({ path: path.join(__dirname, "shot-full.png"), fullPage: true });
   const sheet = await page.$(".sheet");

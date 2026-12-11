@@ -96,22 +96,29 @@ function answer(system, user) {
   };
 }
 
+// MOCK_STRICT_CORS=1 copies what a default Ollama install does with a page opened from a file
+// (browser Origin "null"): it answers 403 and sends no cross-origin headers.
+const STRICT = process.env.MOCK_STRICT_CORS === "1";
 http.createServer((req, res) => {
+  if (STRICT && req.headers.origin === "null") { res.writeHead(403); return res.end(); }
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "authorization, content-type");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+  if (req.method === "GET" && req.url === "/") { return res.end("Ollama is running"); }
   if (req.url === "/v1/models") { res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ data: [{ id: "mock-model" }] })); }
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", () => {
     const j = JSON.parse(body || "{}");
-    fs.appendFileSync(LOG, body + "\n");
+    const native = req.url === "/api/chat";
+    fs.appendFileSync(LOG, (native ? "NATIVE " : "") + body + "\n");
     const sys = j.messages[0].content;
     const u = j.messages[j.messages.length - 1].content;
     const userText = typeof u === "string" ? u : u.map((p) => p.text || "[image]").join("\n");
     const out = answer(sys, userText);
     res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(out) } }] }));
+    if (native) return res.end(JSON.stringify({ model: j.model, message: { role: "assistant", content: JSON.stringify(out) }, done: true, done_reason: "stop" }));
+    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(out) }, finish_reason: "stop" }] }));
   });
-}).listen(+(process.env.MOCK_PORT || 11434), "127.0.0.1", () => console.log("mock AI on " + (process.env.MOCK_PORT || 11434)));
+}).listen(+(process.env.MOCK_PORT || 11434), "127.0.0.1", () => console.log("mock AI on " + (process.env.MOCK_PORT || 11434) + (STRICT ? " (strict cross-origin rules, like a default Ollama)" : "")));

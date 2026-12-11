@@ -14,7 +14,10 @@
 
   // ---------------------------------------------------------------- utilities
   const $ = (id) => document.getElementById(id);
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // How long one AI answer may take before the app gives up on that AI. A small AI on a slow PC needs longer.
+  const TIMEOUTS = Object.assign({ online: 180000, local: 600000, builtin: 600000, web: 120000 }, self.__PN_TIMEOUTS || {});
+  // Ollama keeps only 4096 tokens in memory unless asked for more, and then silently drops the start of a long request.
+  const OLLAMA_CTX = 8192;
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   function h(tag, attrs, ...kids) {
@@ -95,7 +98,7 @@
       label: "Ollama (runs on this computer)",
       base: "http://localhost:11434/v1",
       key: false, local: true, maxChars: 6000, rpm: 120,
-      hint: "Ollama must be running. With under 8 GB of memory only very small models fit, notes will be slow and less accurate. Set “Text per request” to 6000.",
+      hint: "Ollama must be running. With under 8 GB of memory only very small models fit, notes will be slow and less accurate. Set “Text per request” to 6000. If Ollama refuses the app, see “Using Ollama” in README.txt.",
     },
     lmstudio: { label: "LM Studio (runs on this computer)", base: "http://localhost:1234/v1", key: false, local: true, maxChars: 6000, rpm: 120, hint: "Start the LM Studio local server first. Small computers: use a small model and 6000 characters per request." },
     llamacpp: { label: "llamafile / llama.cpp server (on this computer)", base: "http://localhost:8080/v1", key: false, local: true, maxChars: 6000, rpm: 120, hint: "Start the server first. Small computers: use a small model and 6000 characters per request." },
@@ -111,7 +114,7 @@
   const SHORT = { gemini: "Google Gemini", groq: "Groq", openrouter: "OpenRouter", mistral: "Mistral", ollama: "Ollama", lmstudio: "LM Studio", llamacpp: "llama.cpp", builtin: "Browser AI", custom: "Custom server" };
   // Models the app prefers, best first. The list of models is read from each server at run time.
   const MODEL_PREFS = {
-    gemini: [/^gemini-(\d+(?:\.\d+)?)-flash$/, /^gemini-flash-latest$/, /^gemini-(\d+(?:\.\d+)?)-flash(?!.*lite)/],
+    gemini: [/^gemini-(\d+(?:\.\d+)?)-flash$/, /^gemini-flash-latest$/, /^gemini-(\d+(?:\.\d+)?)-flash(?!.*lite)/, /^gemini-(\d+(?:\.\d+)?)-flash-lite$/],
     groq: [/llama-3\.3-70b-versatile/, /gpt-oss-120b/, /qwen.*32b/, /llama.*70b/, /gpt-oss-20b/, /llama-3\.1-8b/],
     openrouter: [/deepseek.*(chat|v3).*:free$/, /llama-3\.3-70b.*:free$/, /qwen.*(235b|72b|32b).*:free$/, /gemma-3-27b.*:free$/, /mistral.*small.*:free$/, /:free$/],
     mistral: [/^mistral-medium-latest$/, /^mistral-small-latest$/, /^mistral-large-latest$/],
@@ -122,7 +125,7 @@
   const LOCKED_KEYS = "pn-keys-locked";
   const sessionKeyName = (p) => "pn-key-session:" + p;
   function sessionKey(p) { try { return sessionStorage.getItem(sessionKeyName(p)) || ""; } catch { return ""; } }
-  function setSessionKey(p, k) { try { sessionStorage.setItem(sessionKeyName(p), (k || "").trim()); sessionStorage.removeItem("pn-model:" + p); } catch {} }
+  function setSessionKey(p, k) { try { sessionStorage.setItem(sessionKeyName(p), (k || "").trim()); sessionStorage.removeItem("pn-models:" + p); } catch {} }
 
   function readSettings() {
     try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}"); } catch { return {}; }
@@ -285,9 +288,36 @@
   async function waitSlot(id, rpm) {
     const gap = 60000 / rpm, now = Date.now(), t = Math.max(now, nextSlot.get(id) || 0);
     nextSlot.set(id, t + gap);
-    if (t > now) await sleep(t - now);
+    if (t > now) await pause(t - now);
   }
   function stopped() { return abortCtl && abortCtl.signal.aborted; }
+  // A signal that fires when the person presses Stop, or when the AI takes longer than ms.
+  function reqSignal(ms) {
+    const t = AbortSignal.timeout(ms);
+    if (!abortCtl) return t;
+    return AbortSignal.any ? AbortSignal.any([abortCtl.signal, t]) : abortCtl.signal;
+  }
+  const dur = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} minutes` : `${Math.round(ms / 1000)} seconds`);
+  // A wait that ends early when the person presses Stop.
+  function pause(ms) {
+    return new Promise((resolve) => {
+      const sig = abortCtl && abortCtl.signal;
+      const done = () => { clearTimeout(t); if (sig) sig.removeEventListener("abort", done); resolve(); };
+      const t = setTimeout(done, ms);
+      if (sig) sig.addEventListener("abort", done, { once: true });
+    });
+  }
+  // What a refusal from a server says: a daily limit, a model with no free use, or how long to wait.
+  const DAILY_RX = /per[ -]?day|daily|\bRPD\b|\bTPD\b/i;
+  const MODEL_GONE_RX = /model.{0,80}(not found|does not exist|not supported|unknown|invalid|decommissioned|deprecated|no longer)|not a valid model|no endpoints found/i;
+  const TOO_LONG_RX = /context.{0,40}(length|size|window)|too (long|large)|exceeds?.{0,40}(context|tokens|limit)|maximum.{0,30}tokens|n_ctx/i;
+  function retryWait(res, errText, attempt) {
+    const ra = parseFloat(res.headers.get("retry-after"));
+    if (Number.isFinite(ra) && ra >= 0) return Math.min(300000, ra * 1000 + 500);
+    const m = errText.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/) || errText.match(/(?:retry|try again) in (\d+(?:\.\d+)?)\s*s/i);
+    if (m) return Math.min(300000, parseFloat(m[1]) * 1000 + 500);
+    return Math.min(90000, 10000 * 2 ** attempt);
+  }
   function cspHint(err, base) {
     return `Could not reach ${base} (${err.message}). Check the address and your internet. A local AI program must be running. A server not listed in README.txt is blocked by the app’s security policy.`;
   }
@@ -300,28 +330,56 @@
     return (data.data || data.models || []).map((m) => String(m.id || m.name || "").replace(/^models\//, "")).filter(Boolean);
   }
   const versionOf = (id) => (id.match(/\d+(?:\.\d+)?/) || ["0"])[0];
-  function pickModel(p, ids) {
-    const usable = ids.filter((id) => !NOT_CHAT.test(id));
+  // The models worth trying for one provider, best first. If one cannot be used, the app moves to the next.
+  function rankModels(p, ids) {
+    const usable = ids.filter((id) => !NOT_CHAT.test(id)), out = [];
     for (const rx of MODEL_PREFS[p] || []) {
-      const hits = usable.filter((id) => rx.test(id));
-      if (hits.length) return hits.sort((a, b) => parseFloat(versionOf(b)) - parseFloat(versionOf(a)) || a.length - b.length)[0];
+      usable.filter((id) => rx.test(id) && !out.includes(id))
+        .sort((a, b) => parseFloat(versionOf(b)) - parseFloat(versionOf(a)) || a.length - b.length)
+        .forEach((id) => out.push(id));
     }
-    return p === "openrouter" ? "" : usable[0] || "";
+    if (!out.length && p !== "openrouter" && usable[0]) out.push(usable[0]);
+    return out.slice(0, 6);
   }
-  async function modelFor(p, key) {
-    let m = "";
-    try { m = sessionStorage.getItem("pn-model:" + p) || ""; } catch {}
-    if (m) return m;
-    m = pickModel(p, await fetchModels(PROVIDERS[p].base, key));
-    try { if (m) sessionStorage.setItem("pn-model:" + p, m); } catch {}
+  async function modelsFor(p, key) {
+    try { const m = JSON.parse(sessionStorage.getItem("pn-models:" + p) || "null"); if (Array.isArray(m) && m.length) return m; } catch {}
+    const m = rankModels(p, await fetchModels(PROVIDERS[p].base, key));
+    try { if (m.length) sessionStorage.setItem("pn-models:" + p, JSON.stringify(m)); } catch {}
     return m;
   }
-  async function probeLocal(p) {
-    try {
-      const ids = await fetchModels(PROVIDERS[p].base, "", 2500).then((x) => x, () => []);
-      return ids.find((id) => !NOT_CHAT.test(id)) || "";
-    } catch { return ""; }
+  // Called when a model is gone or has no free use on this key: drop it and use the next one in the list.
+  function nextModel(ep) {
+    if (!ep.models) return false;
+    const rest = ep.models.filter((m) => m !== ep.model);
+    if (!rest.length) return false;
+    log(`${SHORT[ep.id] || ep.id}: the model ${ep.model} cannot be used with this key. Trying ${rest[0]} instead.`, "warn");
+    ep.models = rest;
+    ep.model = rest[0];
+    ep.label = (SHORT[ep.id] || ep.id) + " · " + ep.model;
+    try { sessionStorage.setItem("pn-models:" + ep.id, JSON.stringify(rest)); } catch {}
+    renderAiList();
+    return true;
   }
+  // Looks for an AI program on this PC. Returns {model} when it answers, {blocked: true} when it runs but
+  // refuses this app (its cross-origin setting), or {} when nothing is running there.
+  async function probeLocal(p) {
+    const base = PROVIDERS[p].base;
+    try {
+      const ids = await fetchModels(base, "", 2500);
+      return { model: ids.find((id) => !NOT_CHAT.test(id)) || "" };
+    } catch (e) {
+      if (!(e instanceof TypeError)) return {};
+      try {
+        await fetch(base.replace(/\/v1\/?$/, "/"), { mode: "no-cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(2000) });
+        return { blocked: true };
+      } catch { return {}; }
+    }
+  }
+  const LOCAL_BLOCKED = {
+    ollama: "Ollama is running on this PC, but it does not let this app connect. README.txt, “Using Ollama”, shows the one setting to change (OLLAMA_ORIGINS).",
+    lmstudio: "LM Studio’s server is running, but it does not let this app connect. Turn on CORS in LM Studio’s server settings.",
+    llamacpp: "A llama.cpp server is running, but it does not let this app connect. Check its CORS settings.",
+  };
   const BUILTIN_OPTS = { expectedInputs: [{ type: "text", languages: ["en"] }], expectedOutputs: [{ type: "text", languages: ["en"] }] };
   async function builtinStatus() {
     if (typeof self.LanguageModel === "undefined") return "unavailable";
@@ -330,6 +388,7 @@
 
   let endpointCache = null, activeEp = 0;
   function resetEndpoints() { endpointCache = null; activeEp = 0; }
+  const isOllama = (base) => /\/\/(localhost|127\.0\.0\.1):11434(\/|$)/.test(String(base || ""));
   async function getEndpoints() {
     if (endpointCache) return endpointCache;
     const s = current(), eps = [];
@@ -337,20 +396,21 @@
     if (P.builtin) {
       if ((await builtinStatus()) !== "unavailable") eps.push({ id: "builtin", label: SHORT.builtin, builtin: true, maxChars: P.maxChars, rpm: P.rpm, vision: false });
     } else if (!P.auto) {
-      if (s.base && s.model) eps.push({ id: s.provider, label: SHORT[s.provider] + " · " + s.model, base: s.base, key: s.key, model: s.model, vision: s.vision, maxChars: s.chunk, rpm: s.rpm });
+      if (s.base && s.model) eps.push({ id: s.provider, label: SHORT[s.provider] + " · " + s.model, base: s.base, key: s.key, model: s.model, vision: s.vision, maxChars: s.chunk, rpm: s.rpm, ollama: isOllama(s.base) });
     } else {
       for (const p of ONLINE) {
         const key = sessionKey(p);
         if (!key) continue;
         try {
-          const model = await modelFor(p, key);
-          if (model) eps.push({ id: p, label: SHORT[p] + " · " + model, base: PROVIDERS[p].base, key, model, vision: !!PROVIDERS[p].vision, maxChars: PROVIDERS[p].maxChars, rpm: PROVIDERS[p].rpm });
+          const models = await modelsFor(p, key), model = models[0];
+          if (model) eps.push({ id: p, label: SHORT[p] + " · " + model, base: PROVIDERS[p].base, key, model, models: models.slice(), vision: !!PROVIDERS[p].vision, maxChars: PROVIDERS[p].maxChars, rpm: PROVIDERS[p].rpm });
           else log(`${SHORT[p]}: no free chat model was found for this key.`, "warn");
         } catch (e) { log(`${SHORT[p]} key could not be used (${e.message}).`, "warn"); }
       }
       for (const p of LOCAL) {
-        const model = await probeLocal(p);
-        if (model) eps.push({ id: p, label: SHORT[p] + " · " + model, base: PROVIDERS[p].base, key: "", model, vision: false, maxChars: PROVIDERS[p].maxChars, rpm: PROVIDERS[p].rpm });
+        const found = await probeLocal(p);
+        if (found.model) eps.push({ id: p, label: SHORT[p] + " · " + found.model, base: PROVIDERS[p].base, key: "", model: found.model, vision: false, maxChars: PROVIDERS[p].maxChars, rpm: PROVIDERS[p].rpm, ollama: p === "ollama" });
+        else if (found.blocked) log(LOCAL_BLOCKED[p], "warn");
       }
       const st = await builtinStatus();
       if (st !== "unavailable") eps.push({ id: "builtin", label: SHORT.builtin + (st === "available" ? "" : " (needs a one-time download: press “Find my AIs”)"), builtin: true, maxChars: PROVIDERS.builtin.maxChars, rpm: PROVIDERS.builtin.rpm, vision: false });
@@ -391,61 +451,88 @@
           if (opts.docChars && opts.docChars > eps[i + 1].maxChars * 1.15) throw new AiError(`The text is too long for ${eps[i + 1].label}.`, "toolong");
           continue;
         }
-        throw e.kind === "switch" ? new AiError(e.message, "fatal") : e;
+        throw e.kind === "switch" ? new AiError(`${ep.label}: ${e.message}`, "fatal") : e;
       }
     }
     throw new AiError(opts.needImages ? "None of your AIs can read pictures." : NO_AI, "fatal");
   }
 
   async function openaiChat(ep, messages, opts, canSwitch) {
-    const url = ep.base.replace(/\/+$/, "") + "/chat/completions";
+    const root = ep.base.replace(/\/+$/, "");
+    const native = !!ep.ollama; // Ollama's own interface: the only way to give it room for a long request
+    const url = native ? root.replace(/\/v1$/, "") + "/api/chat" : root + "/chat/completions";
     const headers = { "Content-Type": "application/json" };
     if (ep.key) headers.Authorization = "Bearer " + ep.key;
     const msgs = messages.map((m) => ({ role: m.role, content: m.content }));
     const images = opts.images && opts.images.length ? opts.images : null;
     const last = msgs[msgs.length - 1];
-    if (images && ep.vision) last.content = [{ type: "text", text: last.content }, ...images.map((u) => ({ type: "image_url", image_url: { url: u } }))];
-    else if (images) last.content += "\n(No picture could be attached for this AI. Explain from the text only and say so.)";
-    const body = { model: ep.model, messages: msgs, temperature: 0.2 };
-    if (opts.json !== false) body.response_format = { type: "json_object" };
+    if (images && ep.vision) {
+      if (native) last.images = images.map((u) => String(u).split(",")[1] || "");
+      else last.content = [{ type: "text", text: last.content }, ...images.map((u) => ({ type: "image_url", image_url: { url: u } }))];
+    } else if (images) last.content += "\n(No picture could be attached for this AI. Explain from the text only and say so.)";
+    const body = native
+      ? { messages: msgs, stream: false, options: { temperature: 0.2, num_ctx: OLLAMA_CTX } }
+      : { messages: msgs, temperature: 0.2 };
+    if (opts.json !== false) { if (native) body.format = "json"; else body.response_format = { type: "json_object" }; }
+    const local = /\/\/(localhost|127\.0\.0\.1)[:/]/.test(ep.base);
+    const ms = local ? TIMEOUTS.local : TIMEOUTS.online;
+    let relaxed = false;
 
-    for (let attempt = 0; attempt < 7; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       if (stopped()) throw new AiError("Stopped.", "stopped");
       await waitSlot(ep.id, ep.rpm);
-      let res;
+      if (stopped()) throw new AiError("Stopped.", "stopped");
+      let res, raw;
       try {
-        res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal: abortCtl && abortCtl.signal, credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+        res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ model: ep.model, ...body }), signal: reqSignal(ms), credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+        raw = await res.text();
       } catch (e) {
         if (stopped()) throw new AiError("Stopped.", "stopped");
-        if (attempt < 1) { await sleep(3000); continue; }
+        if (e && e.name === "TimeoutError") throw new AiError(`It gave no answer within ${dur(ms)}.`, "switch");
+        if (attempt < 1) { await pause(3000); continue; }
         throw new AiError(cspHint(e, ep.base), "switch");
       }
       if (res.ok) {
-        const data = await res.json().catch(() => null);
-        const msg = data && data.choices && data.choices[0] && data.choices[0].message;
-        let text = msg && msg.content;
+        let data = null;
+        try { data = JSON.parse(raw); } catch {}
+        let text, finish;
+        if (native) { text = data && data.message && data.message.content; finish = data && data.done_reason; }
+        else {
+          const c = data && data.choices && data.choices[0];
+          text = c && c.message && c.message.content;
+          finish = c && c.finish_reason;
+        }
         if (Array.isArray(text)) text = text.map((p) => (typeof p === "string" ? p : p.text || "")).join("");
-        if (typeof text !== "string" || !text.trim()) throw new AiError("The AI returned an empty answer.", "switch");
+        if (finish === "length") throw new AiError("Its answer was cut off, because the request was too long for it.", "toolong");
+        if (typeof text !== "string" || !text.trim()) throw new AiError("It returned an empty answer.", "switch");
         return text;
       }
-      const errText = (await res.text().catch(() => "")).slice(0, 400);
-      if (res.status === 400 && (body.response_format || "temperature" in body) && attempt < 2) {
-        delete body.response_format;
-        delete body.temperature;
+      const errText = String(raw || "").slice(0, 4000);
+      const shortErr = errText.replace(/\s+/g, " ").slice(0, 240);
+      if (res.status === 404 || ((res.status === 400 || res.status === 403) && MODEL_GONE_RX.test(errText))) {
+        if (nextModel(ep)) continue;
+        throw new AiError(`The model ${ep.model} cannot be used (HTTP ${res.status}).`, "switch");
+      }
+      if (res.status === 413 || (res.status === 400 && TOO_LONG_RX.test(errText))) throw new AiError(`The request is too long for it (HTTP ${res.status}).`, "toolong");
+      if (res.status === 400 && !relaxed) {
+        // Some servers refuse the JSON mode or the temperature setting: try once without them.
+        relaxed = true;
+        delete body.response_format; delete body.format; delete body.temperature;
         continue;
       }
       if (res.status === 429 || res.status >= 500) {
-        const ra = parseFloat(res.headers.get("retry-after"));
-        const wait = Number.isFinite(ra) ? ra * 1000 : Math.min(120000, 15000 * 2 ** attempt);
-        if (canSwitch && (attempt >= 1 || wait > 20000 || /quota|exhaust|per day|daily|limit/i.test(errText))) throw new AiError(`The free limit was reached or the server is busy (HTTP ${res.status}).`, "switch");
-        log(`The AI server is busy or your free limit was reached (HTTP ${res.status}). Waiting ${Math.round(wait / 1000)} s.`, "warn");
-        await sleep(wait);
+        if (res.status === 429 && /limit:\s*0\b/.test(errText) && nextModel(ep)) continue;
+        if (res.status === 429 && DAILY_RX.test(errText)) throw new AiError("Its free daily limit is used up.", "switch");
+        const wait = retryWait(res, errText, attempt);
+        if (canSwitch && (wait > 65000 || attempt >= (res.status === 429 ? 2 : 1))) throw new AiError(`It is still busy or over its free limit (HTTP ${res.status}).`, "switch");
+        log(`${ep.label} is busy or over its per-minute limit (HTTP ${res.status}). Waiting ${Math.round(wait / 1000)} s, then trying again.`, "warn");
+        await pause(wait);
         continue;
       }
-      if (res.status === 401 || res.status === 403) throw new AiError(`The server refused the API key (HTTP ${res.status}). Check the key.`, "switch");
-      throw new AiError(`AI server error HTTP ${res.status}: ${errText}`, "switch");
+      if (res.status === 401 || res.status === 403) throw new AiError(`It refused the API key (HTTP ${res.status}). Check the key.`, "switch");
+      throw new AiError(`Server error HTTP ${res.status}: ${shortErr}`, "switch");
     }
-    throw new AiError("The AI server kept refusing. Try later, or lower “Requests per minute”.", "switch");
+    throw new AiError("It kept refusing. Try later, or lower “Requests per minute”.", "switch");
   }
 
   async function builtinChat(ep, messages) {
@@ -455,16 +542,18 @@
     const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
     const rest = messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role, content: m.content }));
     let session = null;
+    const signal = reqSignal(TIMEOUTS.builtin);
     try {
-      session = await LM.create({ ...BUILTIN_OPTS, initialPrompts: [{ role: "system", content: system }], signal: abortCtl && abortCtl.signal });
-      const out = await session.prompt(rest, { signal: abortCtl && abortCtl.signal });
+      session = await LM.create({ ...BUILTIN_OPTS, initialPrompts: [{ role: "system", content: system }], signal });
+      const out = await session.prompt(rest, { signal });
       const text = typeof out === "string" ? out : Array.isArray(out) ? out.map((p) => (p && p.value) || "").join("") : "";
-      if (!text.trim()) throw new AiError("The built-in AI returned an empty answer.", "switch");
+      if (!text.trim()) throw new AiError("It returned an empty answer.", "switch");
       return text;
     } catch (e) {
       if (e instanceof AiError) throw e;
       if (stopped()) throw new AiError("Stopped.", "stopped");
-      throw new AiError("The built-in AI failed (" + ((e && e.message) || e) + ").", "switch");
+      if (signal.aborted) throw new AiError(`It gave no answer within ${dur(TIMEOUTS.builtin)}.`, "switch");
+      throw new AiError("It failed (" + ((e && e.message) || e) + ").", "switch");
     } finally {
       try { if (session && session.destroy) session.destroy(); } catch {}
     }
@@ -477,16 +566,57 @@
     return JSON.parse(t.slice(a, b + 1));
   }
 
+  // Saved answers. Every finished answer is kept on this PC (in the browser's database inside the
+  // PaperNotes-data folder), so a second run, or a run after a stop or a used-up free limit, does not ask
+  // the AI again for parts that are already done.
   const CACHE_PREFIX = "pn-cache:";
+  let idbPromise = null;
+  function idb() {
+    if (!idbPromise) idbPromise = new Promise((resolve) => {
+      try {
+        const rq = indexedDB.open("paper-notes", 1);
+        rq.onupgradeneeded = () => rq.result.createObjectStore("answers");
+        rq.onsuccess = () => resolve(rq.result);
+        rq.onerror = rq.onblocked = () => resolve(null);
+      } catch { resolve(null); }
+    });
+    return idbPromise;
+  }
+  async function cacheGet(k) {
+    const db = await idb();
+    if (db) {
+      const v = await new Promise((r) => {
+        try { const q = db.transaction("answers").objectStore("answers").get(k); q.onsuccess = () => r(q.result); q.onerror = () => r(null); } catch { r(null); }
+      });
+      if (v && v.obj) return v.obj;
+    }
+    try { const old = localStorage.getItem(CACHE_PREFIX + k); return old ? JSON.parse(old) : null; } catch { return null; }
+  }
+  async function cachePut(k, obj) {
+    const db = await idb();
+    if (db) {
+      const ok = await new Promise((r) => {
+        try {
+          const tx = db.transaction("answers", "readwrite");
+          tx.objectStore("answers").put({ t: Date.now(), obj }, k);
+          tx.oncomplete = () => r(true);
+          tx.onerror = tx.onabort = () => r(false);
+        } catch { r(false); }
+      });
+      if (ok) return;
+    }
+    try { localStorage.setItem(CACHE_PREFIX + k, JSON.stringify(obj)); } catch { /* full: the answer is used now but not saved */ }
+  }
+  const hasContent = (o) => !!o && Object.values(o).some((v) => (Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : !!v));
   async function askJson(system, userText, images, opts) {
     opts = opts || {};
     const s = current();
     const messages = [{ role: "system", content: system }, { role: "user", content: userText }];
     const mode = PROVIDERS[s.provider].auto || PROVIDERS[s.provider].builtin ? s.provider : [s.provider, s.base, s.model, s.vision].join("|");
     const imgHash = images && images.length ? await sha256(images.join("|")) : "";
-    const cacheKey = CACHE_PREFIX + (await sha256([PROMPT_VERSION, mode, s.language, system, userText, imgHash].join("|")));
-    const cached = localStorage.getItem(cacheKey);
-    if (cached) { try { return JSON.parse(cached); } catch {} }
+    const cacheKey = await sha256([PROMPT_VERSION, mode, s.language, system, userText, imgHash].join("|"));
+    const cached = await cacheGet(cacheKey);
+    if (cached) { cacheHits++; return cached; }
     let text = await chat(messages, { images, docChars: opts.docChars, needImages: opts.needImages });
     let obj;
     try { obj = parseJsonLoose(text); }
@@ -494,12 +624,11 @@
       text = await chat([...messages, { role: "assistant", content: text.slice(0, 6000) }, { role: "user", content: "That reply was not valid JSON. Send the same answer again as one valid JSON object only." }], { needImages: opts.needImages, images: opts.needImages ? images : null });
       obj = parseJsonLoose(text);
     }
-    try { localStorage.setItem(cacheKey, JSON.stringify(obj)); }
-    catch {
-      for (const k of Object.keys(localStorage)) if (k.startsWith(CACHE_PREFIX)) localStorage.removeItem(k);
-    }
+    // An empty answer is used but not saved, so the next run asks again.
+    if ((opts.keep || hasContent)(obj)) await cachePut(cacheKey, obj);
     return obj;
   }
+  let cacheHits = 0;
 
   async function loadModels() {
     const s = current();
@@ -937,11 +1066,29 @@ ${missing ? `Their documents do not answer this part: "${missing}".\n` : ""}Use 
     doc.sections = secs.map((s, i) => ({ ...s, index: i + 1 }));
   }
 
+  // Cuts one very long line (a Word or EPUB paragraph can be thousands of characters) at sentence ends,
+  // or at a space if one sentence alone is too long, so no piece is longer than max.
+  function splitLong(line, max) {
+    if (line.length <= max) return [line];
+    const out = [];
+    let cur = "";
+    for (const sn of line.split(/(?<=[.!?;:])\s+/)) {
+      for (let rest = sn; rest; ) {
+        let take = rest;
+        if (take.length > max) { const cut = take.lastIndexOf(" ", max); take = take.slice(0, cut > max * 0.5 ? cut : max); }
+        rest = rest.slice(take.length).trimStart();
+        if (cur && cur.length + take.length + 1 > max) { out.push(cur); cur = ""; }
+        cur += (cur ? " " : "") + take;
+      }
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
   function splitChunks(text, max) {
     if (text.length <= max) return [text];
     const out = [];
     let cur = "", lastMarker = "";
-    for (const para of text.split("\n")) {
+    for (const para of text.split("\n").flatMap((l) => splitLong(l, Math.floor(max * 0.65)))) {
       const mk = para.match(/^\[\[p\.\d+\]\]$/);
       if (mk) lastMarker = para;
       if (cur.length + para.length + 1 > max && cur.length > max * 0.3) {
@@ -1234,6 +1381,10 @@ ${missing ? `Their documents do not answer this part: "${missing}".\n` : ""}Use 
         log(`${d.name}: ${d.pages.length} ${d.unitName === "p." ? "pages" : "parts"}, ${d.sections.length} sections, ${d.captions.filter((c) => c.kind === "Figure").length} figures, ${d.captions.filter((c) => c.kind === "Table").length} tables found.`);
       }
       progressTotal = state.docs.reduce((t, d) => t + 3 + d.chunks.reduce((a, c) => a + c.length, 0) + d.captions.length, 0);
+      cacheHits = 0;
+      const calls = state.docs.reduce((t, d) => t + 2 + d.chunks.reduce((a, c) => a + c.length, 0) + d.captions.length, 0);
+      log(`This needs about ${calls} AI requests. Parts that were finished in an earlier run are reused and cost nothing.`);
+      if (calls > 150 && eps[0] && eps[0].key) log("Free keys have a daily limit. If it runs out, the notes made so far stay, and the next run goes on from where this one stopped.", "warn");
       // Stage 2: ask the AI, section by section, then figures and tables, then the summary card, then the internet.
       for (const d of state.docs) {
         if (stopped()) break;
@@ -1250,7 +1401,7 @@ ${missing ? `Their documents do not answer this part: "${missing}".\n` : ""}Use 
             if (stopped()) break;
             log(`[${d.n}] Notes for “${sec.title}”${chunks.length > 1 ? ` (part ${i + 1}/${chunks.length})` : ""} …`);
             try {
-              const raw = await askJson(systemPrompt(s.language), sectionPrompt(d, sec, i + 1, chunks.length, chunks[i]), null, { docChars: chunks[i].length });
+              const raw = await askJson(systemPrompt(s.language), sectionPrompt(d, sec, i + 1, chunks.length, chunks[i]), null, { docChars: chunks[i].length, keep: (o) => o && Array.isArray(o.key_points) && o.key_points.length > 0 });
               const c = cleanSection(raw);
               c.key_points.forEach((p) => verifyItem(d, p, p.point));
               c.numbers.forEach((x) => verifyItem(d, x, x.value));
@@ -1293,10 +1444,12 @@ ${missing ? `Their documents do not answer this part: "${missing}".\n` : ""}Use 
         progress(1);
         renderNotes();
       }
-      log(stopped() ? "Stopped." : "Done. Check any point marked ⚠ against the page it cites. Use “Ask about your papers” for follow-up questions.", stopped() ? "warn" : "");
+      if (cacheHits) log(`${cacheHits} answer(s) were reused from an earlier run.`);
+      log(stopped() ? "Stopped. Finished parts are saved: the next run goes on from here." : "Done. Check any point marked ⚠ against the page it cites. Use “Ask about your papers” for follow-up questions.", stopped() ? "warn" : "");
     } catch (e) {
       log(e.message, "err");
-      if (!stopped()) alert(e.message);
+      const done = state.docs.some((d) => d.notes && d.notes.some((n) => n.key_points.length));
+      if (!stopped()) alert(e.message + (done ? "\n\nThe notes made so far stay on screen, and every finished part is saved on this PC. Press “Make handwritten notes” again later (for example tomorrow, or after adding another free key), and the app goes on from where it stopped." : ""));
     } finally {
       state.running = false;
       $("btnStop").classList.add("hidden");
@@ -1438,22 +1591,32 @@ ${missing ? `Their documents do not answer this part: "${missing}".\n` : ""}Use 
     const key = geminiKey();
     if (!key) throw new AiError("Add a free Google Gemini key in step 1 to search the internet.", "fatal");
     const s = current();
-    const model = s.provider === "gemini" && s.model ? s.model : await modelFor("gemini", key);
-    if (!model) throw new AiError("No Gemini model was found for your key.", "fatal");
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    let models = s.provider === "gemini" && s.model ? [s.model] : await modelsFor("gemini", key);
+    if (!models.length) throw new AiError("No Gemini model was found for your key.", "fatal");
     const body = { contents: [{ role: "user", parts: [{ text: prompt }] }], tools: [{ google_search: {} }], generationConfig: { temperature: 0.2 } };
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (stopped()) throw new AiError("Stopped.", "stopped");
       await waitSlot("gemini", PROVIDERS.gemini.rpm);
-      let res;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(models[0])}:generateContent`;
+      let res, raw;
       try {
-        res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+        res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, body: JSON.stringify(body), signal: reqSignal(TIMEOUTS.web), credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store" });
+        raw = await res.text();
       } catch (e) {
-        if (attempt < 1) { await sleep(3000); continue; }
+        if (stopped()) throw new AiError("Stopped.", "stopped");
+        if (e && e.name === "TimeoutError") throw new AiError(`Google gave no answer within ${dur(TIMEOUTS.web)}.`, "switch");
+        if (attempt < 1) { await pause(3000); continue; }
         throw new AiError(cspHint(e, "Google"), "switch");
       }
-      if (res.status === 429 || res.status >= 500) { await sleep(Math.min(60000, 10000 * 2 ** attempt)); continue; }
-      if (!res.ok) throw new AiError(`Google search failed (HTTP ${res.status}): ${(await res.text().catch(() => "")).slice(0, 200)}`, "switch");
-      const data = await res.json();
+      const errText = res.ok ? "" : String(raw || "").slice(0, 4000);
+      if (res.status === 404 || (res.status === 429 && /limit:\s*0\b/.test(errText)) || (res.status === 400 && MODEL_GONE_RX.test(errText))) {
+        if (models.length > 1) { models = models.slice(1); continue; }
+      }
+      if (res.status === 429 && DAILY_RX.test(errText)) throw new AiError("The free daily limit of your Gemini key is used up. Try again tomorrow.", "switch");
+      if (res.status === 429 || res.status >= 500) { await pause(retryWait(res, errText, attempt)); continue; }
+      if (!res.ok) throw new AiError(`Google search failed (HTTP ${res.status}): ${errText.replace(/\s+/g, " ").slice(0, 200)}`, "switch");
+      let data = {};
+      try { data = JSON.parse(raw); } catch {}
       const cand = (data.candidates || [])[0] || {};
       const text = ((cand.content && cand.content.parts) || []).map((p) => (typeof p.text === "string" ? p.text : "")).join("").trim();
       const gm = cand.groundingMetadata || {};
