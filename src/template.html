@@ -11,63 +11,70 @@
 </head>
 <body>
 <header class="topbar no-print">
-  <div class="brand">✎ Paper Notes</div>
+  <div class="brand">
+    <span class="logo" data-icon="notebook-pen"></span>
+    <div><div class="brand-name">PaperNotes</div><div class="brand-sub">Handwritten study notes from any document</div></div>
+  </div>
+  <div id="aiStatus" class="status-pill idle"><span class="dot"></span><span id="aiStatusText">No AI connected yet</span></div>
   <div class="topbar-actions">
-    <button id="btnPrint" type="button" disabled>Print / Save as PDF</button>
-    <button id="btnSaveHtml" type="button" disabled>Save notes (HTML)</button>
-    <button id="btnClear" type="button">Start again</button>
+    <button id="btnPrint" type="button" disabled><span data-icon="printer"></span>Print / PDF</button>
+    <button id="btnSaveHtml" type="button" disabled><span data-icon="download"></span>Save notes</button>
+    <button id="btnClear" type="button"><span data-icon="rotate-ccw"></span>Start again</button>
   </div>
 </header>
 
 <div class="layout">
   <aside class="panel no-print" id="panel">
-    <section class="card">
-      <h2>1. Choose the AI that reads your papers</h2>
+    <section class="card step" id="step1">
+      <div class="step-head"><span class="step-num">1</span><div class="step-titles"><h2>Connect an AI</h2><p class="step-sub">Free keys, or an AI on this PC</p></div><span class="step-state" id="state1"></span></div>
       <p class="hint" id="ramHint"></p>
-      <label>How to choose the AI
+      <label class="field">How to choose the AI
         <select id="provider"></select>
       </label>
       <p class="hint" id="providerHint"></p>
       <div id="autoBox">
         <div id="autoKeys" class="autokeys"></div>
-        <p class="hint">Google Gemini gives the best notes and can read figures. Get free keys by signing in at Google AI Studio, Groq, OpenRouter or Mistral. Keys stay on this computer and go only to their own service.</p>
-        <div class="row"><button id="btnDetect" type="button">Find my AIs</button></div>
+        <p class="hint">Gemini gives the best notes and can read figures. Gemini, Groq, OpenRouter and Mistral have free keys. Cerebras also gives keys: check its plan. Keys stay on this PC and go only to their own service.</p>
+        <button id="btnDetect" type="button" class="btn-block"><span data-icon="search"></span>Find my AIs</button>
         <ol id="aiList" class="ai-list"></ol>
       </div>
       <div id="singleBox">
-        <label>Server address (base URL)
+        <label class="field">Server address (base URL)
           <input id="baseUrl" type="text" spellcheck="false" autocomplete="off">
         </label>
-        <label>API key <span class="hint">(kept only while this window is open, unless you choose to save it)</span>
+        <label class="field">API key <span class="hint">(kept only while this window is open, unless you save it)</span>
           <input id="apiKey" type="password" spellcheck="false" autocomplete="off" placeholder="paste your key here">
         </label>
         <div class="row">
-          <label class="grow">Model
+          <label class="field grow">Model
             <input id="model" type="text" list="modelList" spellcheck="false" autocomplete="off" placeholder="click “Load models”">
             <datalist id="modelList"></datalist>
           </label>
           <button id="btnModels" type="button">Load models</button>
         </div>
       </div>
-      <label class="check"><input id="useWeb" type="checkbox" checked> Use the internet to explain words and questions the paper leaves open</label>
+      <label class="switch"><input id="useWeb" type="checkbox" checked><span class="track"></span><span>Use the internet for words and questions the paper leaves open</span></label>
       <p class="hint" id="webHint"></p>
-      <details>
-        <summary>More settings</summary>
+      <details class="more">
+        <summary><span data-icon="settings"></span>More settings</summary>
         <label class="check" id="visionRow"><input id="vision" type="checkbox" checked> The model can read images (send figures, tables and scanned pages as pictures)</label>
-        <label>Requests per minute (free plans are low; 5 is safe)
-          <input id="rpm" type="number" min="1" max="120" value="5">
-        </label>
-        <label>Text per request (characters; use 6000 for small local models)
-          <input id="chunk" type="number" min="2000" max="200000" step="1000" value="24000">
-        </label>
-        <label>Note language
+        <div class="grid-fields">
+          <label class="field">Requests per minute
+            <input id="rpm" type="number" min="1" max="120" value="5">
+          </label>
+          <label class="field">Text per request
+            <input id="chunk" type="number" min="2000" max="200000" step="1000" value="24000">
+          </label>
+        </div>
+        <p class="hint">Free plans are low: 5 requests per minute is safe. Use 6000 characters per request for small local models.</p>
+        <label class="field">Note language
           <select id="language">
             <option value="en">English</option>
             <option value="en-hi">Hindi explanation + English terms</option>
             <option value="en-ne">Nepali explanation + English terms</option>
           </select>
         </label>
-        <label>Paper style
+        <label class="field">Paper style
           <select id="paperStyle">
             <option value="notebook">Spiral notebook</option>
             <option value="parchment">Old paper</option>
@@ -76,58 +83,83 @@
         </label>
         <label class="check"><input id="rememberKey" type="checkbox"> Save my API keys on this computer, locked with a password</label>
         <div id="rememberBox" class="hidden">
-          <label>Password to lock the keys
+          <label class="field">Password to lock the keys
             <input id="keyPass" type="password" autocomplete="new-password">
           </label>
           <button id="btnSaveKey" type="button">Lock and save keys</button>
         </div>
         <div id="unlockBox" class="hidden">
-          <label>Saved keys exist. Password to unlock them
+          <label class="field">Saved keys exist. Password to unlock them
             <input id="unlockPass" type="password" autocomplete="current-password">
           </label>
           <div class="row"><button id="btnUnlock" type="button">Unlock</button><button id="btnForgetKey" type="button">Delete saved keys</button></div>
         </div>
       </details>
-      <div class="row"><button id="btnTest" type="button">Test connection</button><span id="testResult" class="hint"></span></div>
+      <div class="row test-row"><button id="btnTest" type="button"><span data-icon="plug"></span>Test connection</button><span id="testResult" class="hint"></span></div>
     </section>
 
-    <section class="card">
-      <h2>2. Add your papers, reports or books</h2>
-      <p class="hint">PDF, Word (.docx), EPUB or text files. Each file gets a number, like [1], used in every citation.</p>
-      <input id="files" type="file" multiple accept=".pdf,.docx,.epub,.txt,.md,application/pdf">
+    <section class="card step" id="step2">
+      <div class="step-head"><span class="step-num">2</span><div class="step-titles"><h2>Add your documents</h2><p class="step-sub">Papers, reports, case studies or books</p></div><span class="step-state" id="state2"></span></div>
+      <label id="dropzone" class="dropzone" for="files">
+        <span class="dz-ico" data-icon="file-up"></span>
+        <span class="dz-main">Drop files here, or <u>click to choose</u></span>
+        <span class="dz-sub">PDF · Word (.docx) · EPUB · Text. Each file gets a number, like [1], used in every citation.</span>
+        <input id="files" type="file" multiple accept=".pdf,.docx,.epub,.txt,.md,application/pdf">
+      </label>
       <ol id="fileList" class="file-list"></ol>
     </section>
 
-    <section class="card">
-      <h2>3. Make the notes</h2>
-      <button id="btnRun" class="primary" type="button" disabled>Make handwritten notes</button>
-      <button id="btnStop" type="button" class="hidden">Stop</button>
-      <div class="progress"><div id="progressBar"></div></div>
-      <ol id="log" class="log"></ol>
+    <section class="card step" id="step3">
+      <div class="step-head"><span class="step-num">3</span><div class="step-titles"><h2>Make the notes</h2><p class="step-sub">Section by section, every point checked</p></div><span class="step-state" id="state3"></span></div>
+      <button id="btnRun" class="primary" type="button" disabled><span data-icon="wand-sparkles"></span>Make handwritten notes</button>
+      <button id="btnStop" type="button" class="hidden stop"><span data-icon="square"></span>Stop</button>
+      <div class="progress-card">
+        <div class="progress-head"><span id="progressText" class="progress-text">Ready when you are.</span><span id="progressPct" class="progress-pct">0%</span></div>
+        <div class="progress"><div id="progressBar"></div></div>
+      </div>
+      <details class="activity" open>
+        <summary><span data-icon="activity"></span>Activity</summary>
+        <ol id="log" class="log"></ol>
+      </details>
     </section>
 
-    <section class="card small">
-      <h2>How you can trust these notes</h2>
-      <p>Every point carries a short quote copied from your file. The app searches your file for that quote and marks each point:</p>
-      <p><span class="badge ok">✓ found</span> the quote is on the cited page.
-      <br><span class="badge warn">≈ close</span> most words match; check it.
-      <br><span class="badge bad">⚠ not found</span> the AI may have made it up; read the page yourself.</p>
-      <p>Numbers in a point must also appear on the cited page, or the point is flagged.</p>
-      <p>Anything found on the internet is shown in a separate box marked <b>from the internet</b>, with its links. It is never mixed into the notes from your file.</p>
+    <section class="card trust">
+      <div class="trust-head"><span data-icon="shield-check"></span><h2>How you can trust these notes</h2></div>
+      <p>Every idea carries short quotes copied from your file. The app searches your file for each quote:</p>
+      <div class="legend">
+        <span class="badge ok">✓ found</span><span>the quote is on the cited page</span>
+        <span class="badge warn">≈ close</span><span>most words match, or a number was not seen on that page</span>
+        <span class="badge bad">⚠ not found</span><span>the AI may have made it up: read the page</span>
+      </div>
+      <p>Anything from the internet is shown in a separate box marked <b>from the internet</b>, with its links.</p>
     </section>
   </aside>
 
   <main id="notes" class="notes">
     <div class="empty-state no-print">
-      <p class="hand big">Your handwritten notes will appear here.</p>
-      <p class="hand">Add a file on the left, then press “Make handwritten notes”.</p>
+      <div class="hero">
+        <span class="hero-ico" data-icon="notebook-pen"></span>
+        <h1>Turn any document into clear study notes</h1>
+        <p class="hero-sub">PaperNotes reads your paper section by section. It explains each core idea in a few plain sentences, explains every table and figure value by value, and checks each point against your file.</p>
+        <div class="how-grid">
+          <div class="how"><span class="how-num">1</span><span class="how-ico" data-icon="plug"></span><b>Connect an AI</b><span>Paste a free Gemini key and press “Find my AIs”.</span></div>
+          <div class="how"><span class="how-num">2</span><span class="how-ico" data-icon="file-up"></span><b>Add your files</b><span>PDF, Word, EPUB or text. Several files are cited as [1], [2] …</span></div>
+          <div class="how"><span class="how-num">3</span><span class="how-ico" data-icon="wand-sparkles"></span><b>Make the notes</b><span>Each idea in 2 to 5 sentences, with page citations and a check mark.</span></div>
+        </div>
+        <div class="feature-row">
+          <span class="feat"><span data-icon="shield-check"></span>Quotes checked in your file</span>
+          <span class="feat"><span data-icon="table"></span>Tables and figures explained</span>
+          <span class="feat"><span data-icon="layers"></span>Diagrams drawn for you</span>
+          <span class="feat"><span data-icon="message-circle"></span>Ask follow-up questions</span>
+        </div>
+      </div>
     </div>
   </main>
 </div>
 
 <button id="btnAsk" class="ask-fab no-print" type="button">Ask about your papers</button>
 <aside id="chatPanel" class="chat hidden no-print" aria-label="Ask about your papers">
-  <div class="chat-head"><span class="chat-title">Ask about your papers</span><button id="btnChatClose" type="button" title="Close" aria-label="Close">✕</button></div>
+  <div class="chat-head"><span class="chat-title"><span data-icon="message-circle"></span>Ask about your papers</span><button id="btnChatClose" type="button" title="Close" aria-label="Close">✕</button></div>
   <div class="chat-opts">
     <label>Look in <select id="chatScope"></select></label>
     <label class="check"><input id="chatWeb" type="checkbox"> Also search the internet</label>

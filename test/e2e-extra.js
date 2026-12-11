@@ -31,7 +31,7 @@ const path = require("path"), fs = require("fs");
   await page.click("#btnUnlock");
   await page.waitForTimeout(2000);
   console.log("unlock gives key back:", (await page.inputValue("#key-gemini")) === "TEST-KEY-123");
-  await page.uncheck("#useWeb");
+  if (await page.isChecked("#useWeb")) await page.click("label.switch .track"); // the switch, as a person clicks it
   // make notes with the mock, then save HTML
   await page.selectOption("#provider", "ollama");
   await page.fill("#model", "mock-model");

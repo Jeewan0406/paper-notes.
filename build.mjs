@@ -37,7 +37,8 @@ const libs = [
 const app = read(join(root, "src/app.js"));
 
 // Icons from Lucide (ISC licence), kept as [tag, attributes] lists; the app draws them as inline SVG.
-const ICON_NAMES = ["book-open", "compass", "library", "flask-conical", "chart-column", "messages-square", "triangle-alert", "flag", "folder-open", "pin", "notebook-pen", "image", "table", "globe", "message-circle", "target", "circle-help", "search", "chevron-down", "lightbulb", "bot", "cpu", "external-link", "file-text", "hash", "book-a", "quote", "scale", "list-checks", "clipboard-list", "chart-bar"];
+const ICON_NAMES = ["book-open", "compass", "library", "flask-conical", "chart-column", "messages-square", "triangle-alert", "flag", "folder-open", "pin", "notebook-pen", "image", "table", "globe", "message-circle", "target", "circle-help", "search", "chevron-down", "lightbulb", "bot", "cpu", "external-link", "file-text", "hash", "book-a", "quote", "scale", "list-checks", "clipboard-list", "chart-bar",
+  "printer", "download", "rotate-ccw", "plug", "settings", "file-up", "wand-sparkles", "square", "activity", "shield-check", "layers", "files", "calculator", "sparkles", "zap", "route", "wind", "brain-circuit", "key-round"];
 const icons = {};
 for (const n of ICON_NAMES) {
   const svgText = read(nm(`lucide-static/icons/${n}.svg`));
@@ -72,6 +73,7 @@ const CONNECT = [
   "https://openrouter.ai",
   "https://api.groq.com",
   "https://api.mistral.ai",
+  "https://api.cerebras.ai",
   "http://127.0.0.1:11434", "http://localhost:11434",
   "http://127.0.0.1:1234", "http://localhost:1234",
   "http://127.0.0.1:8080", "http://localhost:8080",

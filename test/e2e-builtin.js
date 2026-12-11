@@ -21,7 +21,7 @@ const path = require("path"), fs = require("fs");
           const doc = (user.match(/<document>\n([\s\S]*?)\n<\/document>/) || [])[1] || "";
           const sents = doc.replace(/\[\[p\.\d+\]\]/g, "").split(/(?<=\.)\s+/).filter((s) => s.split(" ").length > 6);
           if (/study at a glance/.test(user)) return '{"question":{"text":"What is the note about?","quote":"","page":1},"method":{"text":"Not stated in the notes","quote":"","page":1},"finding":{"text":"Not stated in the notes","quote":"","page":1},"limitation":{"text":"Not stated in the notes","quote":"","page":1},"flow":[]}';
-          return "```json\n" + JSON.stringify({ one_line: sents[0] || "", key_points: sents.slice(0, 3).map((s, i) => ({ point: s, bold: [s.split(" ").slice(0, 2).join(" ")], key: i === 0, quote: s.split(" ").slice(0, 10).join(" "), page: 1 })), numbers: [], terms: [], diagram: { type: "none" }, remember: "", open_questions: [], injection_warnings: [] }) + "\n```";
+          return "```json\n" + JSON.stringify({ one_line: sents[0] || "", ideas: sents.slice(0, 3).map((s, i) => ({ idea: s.split(" ").slice(0, 4).join(" "), sentences: [s, sents[i + 3] || "The text says this directly."], main: 0, bold: [s.split(" ").slice(0, 2).join(" ")], key: i === 0, quotes: [{ quote: s.split(" ").slice(0, 10).join(" "), page: 1 }] })), numbers: [], terms: [], diagram: { type: "none" }, remember: "", open_questions: [], injection_warnings: [] }) + "\n```";
         },
         destroy() {},
       }),

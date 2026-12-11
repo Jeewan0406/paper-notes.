@@ -42,7 +42,7 @@ const waitEnd = (page, ms) => page.waitForFunction(() => /Done\.|Stopped/.test(d
 async function setGeminiKey(page) {
   await page.fill("#key-gemini", "TEST-GEMINI-KEY");
   await page.dispatchEvent("#key-gemini", "change");
-  await page.uncheck("#useWeb");
+  if (await page.isChecked("#useWeb")) await page.click("label.switch .track"); // the switch, as a person clicks it
 }
 
 const LONG_TXT = path.join(os.tmpdir(), "pn-long-section.md");
@@ -66,7 +66,7 @@ const check = (name, ok, extra) => { checks.push((ok ? "PASS " : "FAIL ") + name
     if (model === "gemini-9.9-flash") { events.push("9.9:404"); return route.fulfill(json(404, { error: { code: 404, message: "models/gemini-9.9-flash is not found for API version v1beta", status: "NOT_FOUND" } })); }
     if (events.filter((e) => e === "2.5:429-minute").length === 0 && ok25 === 1) { events.push("2.5:429-minute"); return route.fulfill(quota429(PER_MINUTE, "2s")); }
     if (ok25 >= 5) { events.push("2.5:429-day"); return route.fulfill(quota429(PER_DAY)); }
-    if (!cutDone && body.includes("ZEBRA MARKER") && body.includes("Make complete study notes")) {
+    if (!cutDone && body.includes("ZEBRA MARKER") && body.includes("CORE IDEAS")) {
       cutDone = true; events.push("2.5:cut-off");
       return route.fulfill(json(200, { choices: [{ message: { role: "assistant", content: '{"one_line": "In school' }, finish_reason: "length" }] }));
     }

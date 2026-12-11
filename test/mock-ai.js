@@ -66,20 +66,33 @@ function answer(system, user) {
   const fig = user.match(/Explain ((Figure|Table) \w+)/);
   if (fig) {
     const ss = sentencesWithPages(docText(user));
+    const q = (i) => (ss[i] ? [{ quote: firstWords(ss[i].s, 10), page: ss[i].page }] : []);
+    const isT = fig[2] === "Table";
     return {
-      what_it_shows: fig[2] === "Table" ? "The table lists the number of students, mean exam score and SD for each reading group." : "Bar chart of the mean exam score in each reading-time group: 61.2, 65.4 and 69.7.",
-      how_to_read: fig[2] === "Table" ? "Each row is one reading group. n is the number of students." : "Taller bars mean higher mean scores.",
-      key_findings: ss.slice(0, 2).map((x, i) => ({ point: x.s.slice(0, 140), bold: boldOf(x.s), key: i === 0, quote: firstWords(x.s, 10), page: x.page })),
+      what_it_shows: isT ? ["The table lists the number of students, the mean exam score and the SD for each reading group.", "There are three reading groups in the table."] : ["The bar chart shows the mean exam score in each daily reading-time group.", "There are three bars, one for each group."],
+      how_to_read: isT ? ["Each row is one reading group.", "The column n is the number of students, and SD shows how spread out the scores are."] : ["Each bar is one reading-time group.", "A taller bar means a higher mean exam score."],
+      data: isT
+        ? [{ label: "Less than 10 min, students", value: "88", meaning: "This group had 88 students." }, { label: "30 min or more, mean score", value: "69.7", meaning: "This is the highest mean score in the table." }, { label: "30 min or more, SD", value: "8.1", meaning: "The scores in this group were the least spread out." }]
+        : [{ label: "Less than 10 min", value: "61.2", meaning: "Students who read the least had the lowest mean score." }, { label: "10 to 29 min", value: "65.4", meaning: "The middle group scored in between." }, { label: "30 min or more", value: "69.7", meaning: "Students who read the most had the highest mean score." }, { label: "A made-up bar", value: "72.0", meaning: "This value is not in the paper, to test the check." }],
+      ideas: [
+        { idea: "Scores rise with reading time", sentences: ["The mean score rises from 61.2 in the lowest group to 69.7 in the highest group.", "The gap between the middle and lowest group is 65.4 − 61.2 = 4.2 points.", "This shows a steady rise, but it does not prove that reading causes it."], main: 0, key: true, bold: ["69.7"], quotes: q(0).concat(q(1)) },
+        { idea: "A wrong sum, to test the check", sentences: ["The gap between the top and middle group is 69.7 − 65.4 = 5.3 points.", "This calculation is wrong on purpose."], main: 0, key: false, bold: [], quotes: q(1) },
+      ],
       main_message: "More daily reading goes with higher exam scores.",
       injection_warnings: [],
     };
   }
   const title = (user.match(/Section: "([^"]+)"/) || [])[1] || "";
   const ss = sentencesWithPages(docText(user));
-  const pts = ss.slice(0, 5).map((x, i) => ({ point: x.s.length > 160 ? x.s.slice(0, 157) + "…" : x.s, bold: boldOf(x.s).concat(["not in the text"]), key: i === 1, quote: firstWords(x.s, 12), page: x.page }));
-  pts.push({ point: "The authors also found that **music lessons** doubled reading speed.", bold: ["music lessons"], key: false, quote: "music lessons doubled the reading speed of all students", page: 1 });
+  const ideas = [];
+  for (let i = 0; i < Math.min(ss.length, 8); i += 2) {
+    const a = ss[i], b = ss[i + 1];
+    ideas.push({ idea: firstWords(a.s, 6).replace(/[.,;:]+$/, "").replace(/(\s+(with|of|the|and|a|an|to|in|for|on|by|was|were|is|are))+$/i, ""), sentences: b ? [a.s, b.s] : [a.s, "The text states this point directly."], main: 0, bold: boldOf(a.s).concat(["not in the text"]), key: ideas.length === 1,
+      quotes: [{ quote: firstWords(a.s, 12), page: a.page }].concat(b ? [{ quote: firstWords(b.s, 10), page: b.page }] : []) });
+  }
+  ideas.push({ idea: "Music and reading speed", sentences: ["The authors also found that **music lessons** doubled reading speed.", "This effect was the same in every school."], main: 0, bold: ["music lessons"], key: false, quotes: [{ quote: "music lessons doubled the reading speed of all students", page: 1 }] });
   const numS = ss.find((x) => /\d/.test(x.s));
-  const numbers = numS ? [{ value: numS.s.match(/\d[\d.]*/)[0], meaning: "a number stated in this part", quote: firstWords(numS.s, 12), page: numS.page }] : [];
+  const numbers = numS ? [{ value: numS.s.match(/\d[\d.]*/)[0], label: "a number in this part", explanation: ["This number is stated in this part of the document.", "The sentence starts: " + firstWords(numS.s, 8) + "."], quote: firstWords(numS.s, 12), page: numS.page }] : [];
   const DIAGRAMS = [
     [/method/i, { type: "flow", title: "How the study was done", nodes: [{ id: "a", label: "240 students, 4 schools" }, { id: "b", label: "12-week reading diary kept by every student" }, { id: "c", label: "End-of-term exam scores" }, { id: "d", label: "Compare 3 groups (ANOVA)" }, { id: "e", label: "Adjust for parents’ education" }, { id: "f", label: "Report mean differences" }], edges: [{ from: "a", to: "b", label: "recruited into" }, { from: "b", to: "c", label: "then" }, { from: "c", to: "d", label: "analysed with" }, { from: "d", to: "e", label: "then" }, { from: "e", to: "f", label: "gives" }] }],
     [/discussion/i, { type: "compare", title: "What the study can and cannot show", columns: ["Can show", "Cannot show"], rows: [{ aspect: "Design", a: "A link between reading and scores", b: "That reading causes higher scores" }] }],
@@ -89,8 +102,8 @@ function answer(system, user) {
   ];
   const diagram = (DIAGRAMS.find(([rx]) => rx.test(title)) || [0, { type: "none" }])[1];
   return {
-    one_line: pts[0] ? pts[0].point : "",
-    key_points: pts, numbers,
+    one_line: ideas[0] ? ideas[0].sentences[0] : "",
+    ideas, numbers,
     terms: [{ term: "cross-sectional", meaning: "data collected at one point in time", explained_in_document: false }, { term: "ANOVA", meaning: "a test that compares group averages", explained_in_document: true }],
     diagram, remember: "Reading time and scores rise together.", open_questions: ["Why did the authors choose 30 minutes as the cut-off?"], injection_warnings: [],
   };

@@ -65,10 +65,21 @@ const WEB_CHAT = {
     warn: document.querySelectorAll(".sheet .vmark.warn").length,
     bad: document.querySelectorAll(".sheet .vmark.bad").length,
     topics: [...document.querySelectorAll(".box.topic .topic-head")].map((h) => h.querySelector(".num").textContent + ". " + h.querySelector(".topic-title").textContent),
-    pointNumbers: [...document.querySelectorAll(".box.topic ol.points .pnum")].slice(0, 6).map((x) => x.textContent),
+    pointNumbers: [...document.querySelectorAll(".box.topic .idea .pnum")].slice(0, 6).map((x) => x.textContent),
+    ideas: document.querySelectorAll(".sheet .idea").length,
+    sentencesPerIdea: (() => { const n = [...document.querySelectorAll(".box.topic .idea")].map((i) => i.querySelectorAll(".sent").length); return n.length ? [Math.min(...n), Math.max(...n)] : []; })(),
+    ideaTitles: [...document.querySelectorAll(".box.topic .idea-title")].slice(0, 3).map((x) => x.textContent),
+    numberCards: [...document.querySelectorAll(".datacard")].map((c) => c.querySelector(".dc-value").textContent + " · " + c.querySelectorAll(".sent").length + " sentences"),
+    figureTables: [...document.querySelectorAll(".figbox")].map((f) => f.querySelector(".topic-title").textContent + ": " + [...f.querySelectorAll(".datatable tbody tr")].map((r) => r.children[1].textContent + r.children[3].textContent).join(" ")),
+    figureIdeaChecks: [...document.querySelectorAll(".figbox .idea")].map((i) => i.querySelector(".idea-title").textContent + " → " + ((i.querySelector(".idea-head .vmark") || {}).textContent || "none")),
+    figureSections: [...document.querySelectorAll(".figbox")].map((f) => [...f.querySelectorAll(".subhead")].map((x) => x.textContent).join(" | ")).slice(0, 1),
+    dashTiles: [...document.querySelectorAll(".dash .tile")].map((t) => t.querySelector(".tile-v").textContent + " " + t.querySelector(".tile-l").textContent),
+    statusPill: document.getElementById("aiStatusText").textContent,
+    stepStates: [1, 2, 3].map((n) => document.getElementById("state" + n).textContent),
+    progressPct: document.getElementById("progressPct").textContent,
     boldPhrases: document.querySelectorAll(".sheet strong.bold-hl").length,
     boldNotInText: [...document.querySelectorAll(".sheet strong.bold-hl")].filter((b) => /not in the text/.test(b.textContent)).length,
-    markdownStars: [...document.querySelectorAll(".sheet .ptext")].filter((p) => p.textContent.includes("**")).length,
+    markdownStars: [...document.querySelectorAll(".sheet .sent")].filter((p) => p.textContent.includes("**")).length,
     keySentences: document.querySelectorAll(".sheet .key-sentence").length,
     keyPerTopic: [...document.querySelectorAll(".box.topic")].map((b) => b.querySelectorAll(".key-sentence").length),
     mainIdeas: document.querySelectorAll(".main-idea strong em").length,
@@ -111,8 +122,8 @@ const WEB_CHAT = {
   console.log("DIAGRAMS:", JSON.stringify(geo));
 
   // Interactive bits: click a citation to show its quote, fold a topic.
-  await page.click(".box.topic ol.points li .cite");
-  console.log("quote shown after clicking a citation:", await page.evaluate(() => { const q = document.querySelector(".box.topic ol.points li.show-quote .quote"); return !!q && getComputedStyle(q).display !== "none"; }));
+  await page.click(".box.topic .idea .cite");
+  console.log("quote shown after clicking a citation:", await page.evaluate(() => { const q = document.querySelector(".box.topic .idea.show-quote .quote"); return !!q && getComputedStyle(q).display !== "none"; }));
   await page.click(".box.topic .box-tools button:nth-child(2)");
   console.log("topic folds:", await page.evaluate(() => getComputedStyle(document.querySelector(".box.topic .box-body")).display === "none"));
   await page.click(".box.topic .box-tools button:nth-child(2)");

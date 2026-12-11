@@ -22,6 +22,18 @@ files are split instead of skipped; Ollama gets room for 8192 tokens per
 request; and the app says clearly when a local Ollama blocks it, with the fix
 in `README.txt`.
 
+**Version 3 (study notes and a new look):** each topic is split into its core
+ideas, and each idea is explained in 2 to 5 complete, plain-English sentences,
+one per line, instead of copying the text line by line. Key numbers get their
+own cards with 2 or 3 sentences on what they mean. Every figure and table is
+explained in detail: what it shows, how to read it, a table of its values with
+the meaning of each one, the patterns in the data with the sums written out,
+and what the authors want to show. The app checks every sum the AI writes and
+marks values it cannot find in the page text. The screen was redesigned: a top
+bar that shows which AI is in use, three numbered step cards, a drop zone for
+files, a progress card, and summary tiles above the notes. Cerebras was added
+as another online AI that takes a key (its free plan was not checked).
+
 ## Download
 
 **[Download PaperNotes for Windows (zip, about 1.1 MB)](https://github.com/Jeewan0406/paper-notes./raw/main/PaperNotes-Windows-portable.zip)**
@@ -46,11 +58,13 @@ in `README.txt`.
 
 Made with the test paper in `test/` and a stand-in AI, so the words are test data.
 
-![A numbered topic with bold key words, a key sentence and a flow diagram](docs/sample-topic-methods.png)
+![The start screen: top bar, three step cards and the welcome panel](docs/sample-home.png)
 
-![A topic with a tree diagram and follow-up question chips](docs/sample-topic-conclusion.png)
+![Summary tiles above the handwritten notes](docs/sample-notes.png)
 
-![The internet help box, with numbered links](docs/sample-internet-box.png)
+![A topic split into numbered ideas, each in 2 to 5 sentences, with a key-number card and a flow diagram](docs/sample-topic-methods.png)
+
+![A figure explained: what it shows, how to read it, a table of its values, and the patterns with checked sums](docs/sample-figure.png)
 
 ![The chat panel answering a follow-up question](docs/sample-chat.png)
 

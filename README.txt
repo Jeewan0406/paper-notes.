@@ -7,14 +7,22 @@ You give it papers, reports, case studies or books (PDF, Word .docx, EPUB or
 text). It reads them section by section and draws study notes that look
 handwritten:
 - every topic is numbered (1, 2, 3 ...) and has its own colour and icon
-- every point is a full, plain-English sentence, numbered 1.1, 1.2 ...
-- important words are in bold, and the most important sentence of each
-  topic is in bold italics
-- numbers are highlighted, hard words are explained, figures and tables are
-  explained, and diagrams are drawn so that no text overlaps
+- each topic is split into its CORE IDEAS, numbered 1.1, 1.2 ... Each idea
+  has a short name and is explained in 2 to 5 complete, plain-English
+  sentences, one sentence per line. The notes explain the ideas in simple
+  words. They do not copy the text line by line.
+- the main sentence of each idea is in bold, and the most important idea of
+  each topic is in bold italics
+- key numbers get their own card with 2 or 3 sentences on what they mean
+- every figure and table is explained in detail: what it shows, how to read
+  it, a table of its values with what each value means, the patterns in the
+  data (with the sums written out, for example 69.7 - 61.2 = 8.5), and what
+  the authors want it to show
+- hard words are explained, and diagrams are drawn so that no text overlaps
+- summary tiles above the notes show how much was read and checked
 - a chat panel ("Ask about your papers") answers follow-up questions
 
-Every point ends with a citation such as [1, p. 4] (source 1, page 4).
+Every idea ends with a citation such as [1, p. 4] (source 1, page 4).
 Click it to see the exact words in your file. Each source has its own
 colour. An IEEE reference list is at the end.
 
@@ -40,7 +48,9 @@ slow and much less accurate on long papers.
   Automatic (default, recommended)
     1. Get one or more free keys: Google AI Studio (Gemini), Groq,
        OpenRouter or Mistral. Gemini gives the best notes and can read
-       figures, so get that one first.
+       figures, so get that one first. Cerebras also gives API keys, but
+       its free plan and limits could not be checked for this version:
+       read its website before you rely on it.
     2. Paste each key in its box in step 1, then press "Find my AIs".
        The app lists every AI that is ready, best first. It also finds an
        AI program running on this computer, and the AI built into Edge or
@@ -54,7 +64,7 @@ slow and much less accurate on long papers.
     Before you upload private or unpublished papers, read each provider's
     free-plan terms: they say how text sent to the free plan may be used.
 
-  One provider only (Google Gemini, OpenRouter, Groq, Mistral): pick it,
+  One provider only (Google Gemini, OpenRouter, Groq, Mistral, Cerebras): pick it,
     paste its key, press "Load models", pick a model ("flash" for Gemini),
     press "Test connection". Keep "Requests per minute" at 5 or lower.
 
@@ -107,16 +117,21 @@ The internet, and follow-up questions
 
 Only these servers can be reached by the app (fixed by its security policy):
   generativelanguage.googleapis.com, openrouter.ai, api.groq.com,
-  api.mistral.ai, and localhost / 127.0.0.1 on ports 11434, 1234 and 8080.
+  api.mistral.ai, api.cerebras.ai, and localhost / 127.0.0.1 on ports
+  11434, 1234 and 8080.
 To add another server, edit the "connect-src" list in build.mjs and rebuild.
 
 How the app stops the AI from changing what the paper says
 ----------------------------------------------------------
-- The AI must copy a short exact quote from your file for every point.
+- The AI must copy 1 to 3 short exact quotes from your file for every idea,
+  and one for every number.
 - The app then searches your file for that quote:
     green  ✓              the quote is on the cited page
-    orange ≈              most words match, or a number in the point was not
-                          seen on that page: check it
+    orange ≈              most words match, one of the idea's quotes was not
+                          found, or a number in it was not seen on the cited
+                          pages: check it. A sum the AI writes out, such as
+                          65.4 - 61.2 = 4.2, is checked by the app: a correct
+                          result is accepted, a wrong one is marked ≈.
     red    ⚠ not found    the quote is not in the file: the AI may have made
                           it up. The point is underlined in red. Read the page.
 - If the quote is on a different page, the app corrects the page number.
@@ -194,5 +209,6 @@ Tests (need Playwright): start test/mock-ai.js, then run test/e2e.js,
 test/e2e-extra.js, test/e2e-v2.js and test/e2e-builtin.js. Stop the mock and
 run test/e2e-reliability.js (it starts its own mock) for time limits, free
 limits, model changes, saved answers and Stop. The mock AI adds
-one made-up point per section on purpose, to prove the quote check flags it.
+one made-up idea per section, one value that is not in the paper and one
+wrong sum per figure on purpose, to prove the checks flag them.
 e2e-v2.js also checks that no text in any diagram overlaps another.
